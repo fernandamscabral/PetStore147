@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test';
+import { randomInt, randomUUID } from 'node:crypto';
+
+function buildUser() {
+    const username = `qa147_${randomUUID()}`
+
+    return {
+        id: randomInt(1, 1_000_000_000_000),
+        username,
+        firstName: 'Alice',
+        lastName: 'Silva',
+        email: `${username}@example.com`,
+        password: 'Test147!',
+        phone: '11999990001',
+        userStatus: 1
+    }
+}
+
+test.describe('Testes positivos da entidade User', () => {
+    test('POST user com sucesso', async ({ request }) => {
+        const user = buildUser()
+        const userPath = `user/${user.username}`
+
+        try {
+            const response = await request.post('user', { data: user })
+            expect(response.status()).toBe(200)
+
+            const body = await response.json()
+            expect(body.code).toBe(200)
+            expect(body.type).toBe('unknown')
+            expect(body.message).toBe(String(user.id))
+
+            const getResponse = await request.get(userPath)
+            expect(getResponse.status()).toBe(200)
+
+            const savedUser = await getResponse.json()
+            expect(savedUser.id).toBe(user.id)
+            expect(savedUser.username).toBe(user.username)
+            expect(savedUser.firstName).toBe(user.firstName)
+            expect(savedUser.lastName).toBe(user.lastName)
+            expect(savedUser.email).toBe(user.email)
+            expect(savedUser.phone).toBe(user.phone)
+            expect(savedUser.userStatus).toBe(user.userStatus)
+        } finally {
+            // Registra falhas de limpeza sem substituir uma falha anterior.
+            try {
+                const cleanup = await request.delete(userPath)
+                expect.soft([200, 404], `Limpeza de ${userPath}`).toContain(cleanup.status())
+            } catch (error) {
+                expect.soft(error, `Falha ao excluir ${userPath}`).toBeUndefined()
+            }
+        }
+    })
+})
