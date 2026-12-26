@@ -124,4 +124,39 @@ test.describe('Testes positivos da entidade User', () => {
             await cleanupUser(request, userPath)
         }
     })
+
+    test('DELETE user com sucesso', async ({ request }) => {
+        const user = buildUser()
+        const userPath = `user/${user.username}`
+        let deletionConfirmed = false
+
+        try {
+            await createUser(request, user)
+
+            const beforeDelete = await request.get(userPath)
+            expect(beforeDelete.status()).toBe(200)
+            const savedUser = await beforeDelete.json()
+            expect(savedUser.id).toBe(user.id)
+            expect(savedUser.username).toBe(user.username)
+
+            const response = await request.delete(userPath)
+            expect(response.status()).toBe(200)
+
+            const body = await response.json()
+            expect(body.code).toBe(200)
+            expect(body.type).toBe('unknown')
+            expect(body.message).toBe(user.username)
+
+            const afterDelete = await request.get(userPath)
+            expect(afterDelete.status()).toBe(404)
+            deletionConfirmed = true
+
+            const errorBody = await afterDelete.json()
+            expect(errorBody.message).toBe('User not found')
+        } finally {
+            if (!deletionConfirmed) {
+                await cleanupUser(request, userPath)
+            }
+        }
+    })
 })
