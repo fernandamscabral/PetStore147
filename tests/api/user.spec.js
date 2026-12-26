@@ -16,6 +16,16 @@ function buildUser() {
     }
 }
 
+async function cleanupUser(request, userPath) {
+    // Registra falhas de limpeza sem substituir uma falha anterior.
+    try {
+        const cleanup = await request.delete(userPath)
+        expect.soft([200, 404], `Limpeza de ${userPath}`).toContain(cleanup.status())
+    } catch (error) {
+        expect.soft(error, `Falha ao excluir ${userPath}`).toBeUndefined()
+    }
+}
+
 test.describe('Testes positivos da entidade User', () => {
     test('POST user com sucesso', async ({ request }) => {
         const user = buildUser()
@@ -30,6 +40,7 @@ test.describe('Testes positivos da entidade User', () => {
             expect(body.type).toBe('unknown')
             expect(body.message).toBe(String(user.id))
 
+            // Confirma a persistência do usuário criado.
             const getResponse = await request.get(userPath)
             expect(getResponse.status()).toBe(200)
 
@@ -42,13 +53,32 @@ test.describe('Testes positivos da entidade User', () => {
             expect(savedUser.phone).toBe(user.phone)
             expect(savedUser.userStatus).toBe(user.userStatus)
         } finally {
-            // Registra falhas de limpeza sem substituir uma falha anterior.
-            try {
-                const cleanup = await request.delete(userPath)
-                expect.soft([200, 404], `Limpeza de ${userPath}`).toContain(cleanup.status())
-            } catch (error) {
-                expect.soft(error, `Falha ao excluir ${userPath}`).toBeUndefined()
-            }
+            await cleanupUser(request, userPath)
+        }
+    })
+
+    test('GET user com sucesso', async ({ request }) => {
+        const user = buildUser()
+        const userPath = `user/${user.username}`
+
+        try {
+            // Prepara um usuário exclusivo para a consulta.
+            const setup = await request.post('user', { data: user })
+            expect(setup.status(), 'POST de preparação do usuário').toBe(200)
+
+            const response = await request.get(userPath)
+            expect(response.status()).toBe(200)
+
+            const body = await response.json()
+            expect(body.id).toBe(user.id)
+            expect(body.username).toBe(user.username)
+            expect(body.firstName).toBe(user.firstName)
+            expect(body.lastName).toBe(user.lastName)
+            expect(body.email).toBe(user.email)
+            expect(body.phone).toBe(user.phone)
+            expect(body.userStatus).toBe(user.userStatus)
+        } finally {
+            await cleanupUser(request, userPath)
         }
     })
 })
