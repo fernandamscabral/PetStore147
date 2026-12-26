@@ -1,0 +1,4 @@
+scenario,firstName,lastName,phone,userStatus
+cadastro padrão,Alice,Silva,11999990001,1
+nome composto,Ana Clara,Souza,21999990002,1
+telefone com zero inicial e status zero,Bruno,Costa,01999990003,0

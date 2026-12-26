@@ -1,18 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { parse } from 'csv-parse/sync';
 
-function buildUser() {
+function buildUser({
+    firstName = 'Alice',
+    lastName = 'Silva',
+    phone = '11999990001',
+    userStatus = 1
+} = {}) {
     const username = `qa147_${randomUUID()}`
 
     return {
         id: randomInt(1, 1_000_000_000_000),
         username,
-        firstName: 'Alice',
-        lastName: 'Silva',
+        firstName,
+        lastName,
         email: `${username}@example.com`,
         password: 'Test147!',
-        phone: '11999990001',
-        userStatus: 1
+        phone,
+        userStatus: Number(userStatus)
     }
 }
 
@@ -158,5 +165,61 @@ test.describe('Testes positivos da entidade User', () => {
                 await cleanupUser(request, userPath)
             }
         }
+    })
+})
+
+test.describe('Testes DDT da entidade User', () => {
+    const users = parse(readFileSync('data/csv/users.csv'), {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true,
+        bom: true
+    })
+
+    if (users.length < 3) {
+        throw new Error('users.csv deve conter pelo menos três cenários de criação')
+    }
+
+    const requiredFields = ['scenario', 'firstName', 'lastName', 'phone', 'userStatus']
+    users.forEach((row, index) => {
+        for (const field of requiredFields) {
+            if (!row[field]?.trim()) {
+                throw new Error(`users.csv: campo ${field} ausente ou vazio no registro ${index + 1}`)
+            }
+        }
+        if (!/^\d+$/.test(row.userStatus) || Number(row.userStatus) > 2_147_483_647) {
+            throw new Error(`users.csv: userStatus inválido no cenário ${row.scenario}`)
+        }
+
+        test(`POST user DDT positivo - ${row.scenario}`, async ({ request }) => {
+            const user = buildUser(row)
+            const userPath = `user/${user.username}`
+
+            try {
+                const response = await request.post('user', { data: user })
+                expect(response.status()).toBe(200)
+
+                const body = await response.json()
+                expect(body.code).toBe(200)
+                expect(body.type).toBe('unknown')
+                expect(body.message).toBe(String(user.id))
+
+                const getResponse = await request.get(userPath)
+                expect(getResponse.status()).toBe(200)
+
+                const savedUser = await getResponse.json()
+                expect(savedUser.id).toBe(user.id)
+                expect(savedUser.username).toBe(user.username)
+                expect(savedUser.email).toBe(user.email)
+
+                // Confere os dados persistidos diretamente com a linha do CSV.
+                expect(savedUser.firstName).toBe(row.firstName)
+                expect(savedUser.lastName).toBe(row.lastName)
+                expect(savedUser.phone).toBe(row.phone)
+                expect(savedUser.userStatus).toBe(Number(row.userStatus))
+            } finally {
+                await cleanupUser(request, userPath)
+            }
+        })
     })
 })
